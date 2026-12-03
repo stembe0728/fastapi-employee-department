@@ -1,16 +1,17 @@
 # Employee and Department Microservices
 
-A small, beginner-friendly Python project with **exactly two FastAPI
-business microservices**, connected using **httpx**, plus a **FastAPI API gateway**
-as the single client entry point. Each business service owns a separate SQLite
-database. Open **http://127.0.0.1:8000/docs** to interact with both APIs.
+A single-repository full-stack project with **exactly two FastAPI business
+microservices**, connected using **httpx**, a **FastAPI API gateway**, and a
+**React + TypeScript** management UI. Each business service owns a separate
+SQLite database. Open **http://127.0.0.1:3000** for the React UI or
+**http://127.0.0.1:8000/docs** for the unified API documentation.
 
 ## Architecture
 
 ```text
-Browser / Swagger UI / curl
-         |
-    API Gateway :8000
+React Browser / Swagger UI / curl
+              |
+      API Gateway :8000
          |
          +--> Employee Service :8001 --> employees.db
          |          |
@@ -25,6 +26,8 @@ Browser / Swagger UI / curl
 - **Employee:** create, list, read, replace, and delete employees.
 - **Gateway:** forwards both APIs using async httpx clients and provides one
   Swagger page. Backend status codes, JSON errors, and empty deletes are preserved.
+- **Frontend:** provides department and employee CRUD screens. Its `/api` requests
+  go only to the gateway; the browser never addresses a business service directly.
 - Employee creation/replacement checks the department over HTTP before saving.
 - Employee details fetch live department data over HTTP.
 - Neither service imports the other service's code or reads its database.
@@ -46,8 +49,12 @@ department_service/
   main.py                # Department routes
   models.py              # Database table and request/response schemas
   database.py            # Department SQLite engine and sessions
+frontend/
+  src/                   # React UI and typed gateway client
+  nginx.conf             # Production `/api` proxy to the gateway
+  Dockerfile             # Multi-stage frontend build
 tests/                   # Isolated SQLite tests; httpx.MockTransport
-.github/workflows/       # GitHub Actions tests
+.github/workflows/       # Backend and frontend CI
 .env.example
 compose.yaml
 Dockerfile
@@ -103,7 +110,17 @@ Start the gateway in terminal 3, with the same environment activated:
 python -m uvicorn api_gateway.main:app --reload --port 8000
 ```
 
-**Use only http://127.0.0.1:8000/docs for normal client interaction.**
+Start the React frontend in terminal 4:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open **http://127.0.0.1:5173** for the React UI. The Vite server forwards
+`/api/*` to the gateway, so frontend users do not contact ports 8001 or 8002.
+Open **http://127.0.0.1:8000/docs** for the unified API documentation.
 The gateway root URL also redirects to that page.
 The backend URLs are available locally for debugging only:
 
@@ -144,15 +161,16 @@ docker compose ps
 docker compose logs -f
 ```
 
-Open **http://127.0.0.1:8000/docs**. Only the gateway publishes a host port;
-Employee and Department are accessible only on the Docker network.
-The gateway uses `http://employee:8000` and `http://department:8000`.
-Employee also calls `http://department:8000` directly.
-Compose waits for Department before Employee, then for both before Gateway.
-The gateway host port binds to localhost for local development.
+Open **http://127.0.0.1:3000** for the React UI and
+**http://127.0.0.1:8000/docs** for API documentation. Nginx forwards the UI's
+`/api/*` requests to the gateway. Employee and Department remain accessible only
+on the Docker network. The gateway uses `http://employee:8000` and
+`http://department:8000`; Employee calls `http://department:8000` directly.
+Compose waits for Department before Employee, then both the gateway and frontend.
+All published ports bind to localhost for local development.
 
 To customize host ports, copy `.env.example` to `.env` and edit
-`GATEWAY_PORT`. Docker Compose reads `.env`
+`FRONTEND_PORT` or `GATEWAY_PORT`. Docker Compose reads `.env`
 automatically; internal service URLs are set in `compose.yaml`.
 
 Stop containers while keeping data:
