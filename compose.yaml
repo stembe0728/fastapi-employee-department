@@ -1,0 +1,67 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
+    environment:
+      EMPLOYEE_SERVICE_URL: http://employee:8000
+      DEPARTMENT_SERVICE_URL: http://department:8000
+    depends_on:
+      employee:
+        condition: service_healthy
+      department:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  department:
+    build: .
+    command: uvicorn department_service.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DEPARTMENT_DATABASE_PATH: /app/data/departments.db
+    volumes:
+      - department_data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  employee:
+    build: .
+    command: uvicorn employee_service.main:app --host 0.0.0.0 --port 8000
+    environment:
+      EMPLOYEE_DATABASE_PATH: /app/data/employees.db
+      DEPARTMENT_SERVICE_URL: http://department:8000
+    volumes:
+      - employee_data:/app/data
+    depends_on:
+      department:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  department_data:
+  employee_data:
